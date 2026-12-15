@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - .
+          - packages/local_first_sync_drift
+          - packages/local_first_sync_rest
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install SQLite for the Drift adapter
+        if: matrix.package == 'packages/local_first_sync_drift'
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      # --no-example: the root example/ is a Flutter app, and the Dart SDK
+      # alone can't resolve it.
+      - run: dart pub get --no-example
+      # At the root, analyze only the core package. The adapters under
+      # packages/ are analyzed in their own matrix jobs.
+      - name: dart analyze
+        run: |
+          if [ "${{ matrix.package }}" = "." ]; then
+            dart analyze lib test
+          else
+            dart analyze
+          fi
+      - run: dart test
